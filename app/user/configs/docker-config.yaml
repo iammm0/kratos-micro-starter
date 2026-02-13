@@ -1,0 +1,33 @@
+server:
+  http:
+    addr: 0.0.0.0:8000
+    timeout: 1s
+  grpc:
+    addr: 0.0.0.0:9000
+    timeout: 1s
+
+data:
+  database:
+    driver: postgres
+    source: host=postgres port=5432 user=postgres password=postgres dbname=kratos_user sslmode=disable TimeZone=Asia/Shanghai
+  redis:
+    addr: redis:6379
+    password: ""
+    db: 0
+    read_timeout: 0.2s
+    write_timeout: 0.2s
+  kafka:
+    brokers:
+      - kafka:9092
+    topic: user-events
+
+registry:
+  endpoints:
+    - etcd:2379
+
+trace:
+  endpoint: jaeger:4318
+
+auth:
+  jwt_secret: your-secret-key-change-in-production
+  expire: 24h
