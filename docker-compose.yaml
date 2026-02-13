@@ -1,0 +1,151 @@
+version: "3.9"
+
+services:
+  # PostgreSQL 数据库
+  postgres:
+    image: postgres:15-alpine
+    container_name: kratos-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis 缓存
+  redis:
+    image: redis:7-alpine
+    container_name: kratos-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Etcd 服务注册与发现
+  etcd:
+    image: bitnami/etcd:3.5
+    container_name: kratos-etcd
+    environment:
+      ALLOW_NONE_AUTHENTICATION: "yes"
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd:2379
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+    ports:
+      - "2379:2379"
+    volumes:
+      - etcd_data:/bitnami/etcd
+
+  # Kafka (KRaft 模式, 无 Zookeeper)
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: kratos-kafka
+    environment:
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:9094
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9094"
+    volumes:
+      - kafka_data:/bitnami/kafka
+
+  # Kafka UI (可选, 方便查看 Kafka)
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kratos-kafka-ui
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "8080:8080"
+    depends_on:
+      - kafka
+
+  # Jaeger 链路追踪 (支持 OTLP)
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: kratos-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP
+    volumes:
+      - jaeger_data:/badger
+
+  # User Service
+  user-service:
+    build:
+      context: .
+      dockerfile: app/user/Dockerfile
+    container_name: kratos-user-service
+    environment:
+      # 覆盖配置中的地址为容器网络地址
+      SERVER_HTTP_ADDR: 0.0.0.0:8000
+      SERVER_GRPC_ADDR: 0.0.0.0:9000
+    ports:
+      - "8000:8000"
+      - "9000:9000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      jaeger:
+        condition: service_started
+    volumes:
+      - ./app/user/configs/docker-config.yaml:/app/configs/config.yaml
+
+  # Order Service
+  order-service:
+    build:
+      context: .
+      dockerfile: app/order/Dockerfile
+    container_name: kratos-order-service
+    environment:
+      SERVER_HTTP_ADDR: 0.0.0.0:8001
+      SERVER_GRPC_ADDR: 0.0.0.0:9001
+    ports:
+      - "8001:8001"
+      - "9001:9001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      etcd:
+        condition: service_started
+      kafka:
+        condition: service_started
+      jaeger:
+        condition: service_started
+      user-service:
+        condition: service_started
+    volumes:
+      - ./app/order/configs/docker-config.yaml:/app/configs/config.yaml
+
+volumes:
+  postgres_data:
+  redis_data:
+  etcd_data:
+  kafka_data:
+  jaeger_data:
