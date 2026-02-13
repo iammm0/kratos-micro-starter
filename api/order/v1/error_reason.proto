@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package api.order.v1;
+
+option go_package = "kratos-micro-starter/api/order/v1;v1";
+
+import "errors/errors.proto";
+
+// ErrorReason 订单服务错误码
+enum ErrorReason {
+  option (errors.default_code) = 500;
+
+  // ORDER_UNSPECIFIED 未指定错误
+  ORDER_UNSPECIFIED = 0;
+  // ORDER_NOT_FOUND 订单不存在
+  ORDER_NOT_FOUND = 1 [(errors.code) = 404];
+  // ORDER_INVALID_ARGUMENT 参数无效
+  ORDER_INVALID_ARGUMENT = 2 [(errors.code) = 400];
+  // ORDER_CREATE_FAILED 订单创建失败
+  ORDER_CREATE_FAILED = 3 [(errors.code) = 500];
+  // ORDER_USER_NOT_FOUND 关联用户不存在
+  ORDER_USER_NOT_FOUND = 4 [(errors.code) = 404];
+}

@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package api.user.v1;
+
+option go_package = "kratos-micro-starter/api/user/v1;v1";
+
+import "errors/errors.proto";
+
+// ErrorReason 用户服务错误码
+enum ErrorReason {
+  option (errors.default_code) = 500;
+
+  // USER_UNSPECIFIED 未指定错误
+  USER_UNSPECIFIED = 0;
+  // USER_NOT_FOUND 用户不存在
+  USER_NOT_FOUND = 1 [(errors.code) = 404];
+  // USER_ALREADY_EXISTS 用户已存在
+  USER_ALREADY_EXISTS = 2 [(errors.code) = 409];
+  // USER_INVALID_ARGUMENT 参数无效
+  USER_INVALID_ARGUMENT = 3 [(errors.code) = 400];
+  // USER_INTERNAL_ERROR 内部错误
+  USER_INTERNAL_ERROR = 4 [(errors.code) = 500];
+  // USER_UNAUTHORIZED 未授权
+  USER_UNAUTHORIZED = 5 [(errors.code) = 401];
+}
